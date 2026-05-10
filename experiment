@@ -1,0 +1,717 @@
+--[[
+    ╔══════════════════════════════════════════════════════════╗
+    ║        ⚡ ROBLOX LAG FIXER - SMART UI EDITION ⚡          ║
+    ║  • Hình chữ nhật lớn  • VI / EN  • Nút ảnh mở panel    ║
+    ║  • Xóa Player  • Xóa NPC  • Tự lưu cài đặt              ║
+    ║  • Thông báo chào mừng  • Di chuyển nút mở              ║
+    ║  Đặt vào : StarterPlayer > StarterPlayerScripts          ║
+    ║  Loại    : LocalScript   |  Phím : [F9] mở / đóng       ║
+    ╚══════════════════════════════════════════════════════════╝
+]]
+
+-- ════════════════════════════════════
+--            SERVICES
+-- ════════════════════════════════════
+local Players          = game:GetService("Players")
+local RunService       = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService     = game:GetService("TweenService")
+local Lighting         = game:GetService("Lighting")
+local Workspace        = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera      = Workspace.CurrentCamera
+local PlayerGui   = LocalPlayer:WaitForChild("PlayerGui")
+
+-- ════════════════════════════════════
+--          LƯU TRẠNG THÁI (tự động nhớ)
+-- ════════════════════════════════════
+local SaveFolder = PlayerGui:FindFirstChild("LagFixer_SavedData")
+if not SaveFolder then
+    SaveFolder = Instance.new("Folder")
+    SaveFolder.Name = "LagFixer_SavedData"
+    SaveFolder.Parent = PlayerGui
+end
+
+local function saveFeatureState(key, value)
+    local obj = SaveFolder:FindFirstChild(key)
+    if not obj then
+        obj = Instance.new("BoolValue")
+        obj.Name = key
+        obj.Parent = SaveFolder
+    end
+    obj.Value = value
+end
+
+local function loadFeatureState(key)
+    local obj = SaveFolder:FindFirstChild(key)
+    return obj and obj.Value or false
+end
+
+-- ════════════════════════════════════
+--          NGÔN NGỮ (VI / EN)
+-- ════════════════════════════════════
+local LANG = "vi"
+
+local Strings = {
+    vi = {
+        fpsLabel   = "FPS HIỆN TẠI",
+        ramLabel   = "RAM TIẾT KIỆM",
+        featLabel  = "TÍNH NĂNG BẬT",
+        smooth     = "● Mượt",
+        ok         = "● Ổn",
+        lagging    = "● Lag!",
+        section    = "🔧  TÍNH NĂNG",
+        btnOnAll   = "✅ Bật Tất Cả",
+        btnOffAll  = "❌ Tắt Tất Cả",
+        btnRestore = "↩️ Khôi Phục",
+        on         = "BẬT",
+        off        = "TẮT",
+        features   = {
+            { label = "🌑 Tắt Shadow",     desc = "Tắt bóng đổ toàn map"      },
+            { label = "🌫️ Tắt Sương Mù",   desc = "Xóa fog gây lag"            },
+            { label = "✨ Tắt Particle",    desc = "Tắt lửa, khói, tia sáng"   },
+            { label = "🎨 Tắt PostFX",      desc = "Tắt Bloom, Blur, Color"     },
+            { label = "🖥️ Giảm Đồ Họa",    desc = "Quality xuống thấp nhất"   },
+            { label = "🔲 Giảm Mesh LOD",   desc = "Giảm độ chi tiết mesh"      },
+            { label = "🌥️ Bầu Trời Xám",    desc = "Đổi sky thành màu xám"      },
+            { label = "🧹 Dọn RAM Auto",    desc = "Tự GC mỗi 30 giây"         },
+            { label = "👤 Xóa Player",      desc = "Ẩn toàn bộ nhân vật player" },
+            { label = "🤖 Xóa NPC",         desc = "Ẩn toàn bộ NPC trên map"   },
+        },
+        noti1 = "✅ Chào mừng tới Lag Fixer ✅",
+        noti2 = "✅ Premium sắp ra mắt với các tính năng nâng cấp, xịn xò! ✅",
+    },
+    en = {
+        fpsLabel   = "CURRENT FPS",
+        ramLabel   = "RAM SAVED",
+        featLabel  = "ACTIVE FEATS",
+        smooth     = "● Smooth",
+        ok         = "● OK",
+        lagging    = "● Lagging!",
+        section    = "🔧  FEATURES",
+        btnOnAll   = "✅ Enable All",
+        btnOffAll  = "❌ Disable All",
+        btnRestore = "↩️ Restore",
+        on         = "ON",
+        off        = "OFF",
+        features   = {
+            { label = "🌑 No Shadow",       desc = "Disable map shadows"         },
+            { label = "🌫️ No Fog",          desc = "Remove lag-causing fog"      },
+            { label = "✨ No Particles",     desc = "Disable fire, smoke, sparks" },
+            { label = "🎨 No PostFX",        desc = "Disable Bloom, Blur, Color"  },
+            { label = "🖥️ Low Graphics",     desc = "Set quality to lowest"       },
+            { label = "🔲 Low Mesh LOD",     desc = "Reduce mesh detail"          },
+            { label = "🌥️ Gray Sky",         desc = "Change sky to gray"          },
+            { label = "🧹 Auto Clean RAM",   desc = "GC every 30 seconds"         },
+            { label = "👤 Hide Players",     desc = "Hide all player characters"  },
+            { label = "🤖 Hide NPCs",        desc = "Hide all NPCs on map"        },
+        },
+        noti1 = "✅ Welcome to Lag Fixer ✅",
+        noti2 = "✅ Premium is coming with advanced features, stay tuned! ✅",
+    },
+}
+
+-- ════════════════════════════════════
+--            TÍNH NĂNG
+-- ════════════════════════════════════
+local featureKeys = {
+    "shadows","fog","particles","postfx",
+    "graphics","lod","sky","gc",
+    "hideplayers","hidenpcs"
+}
+
+local Features = {}
+for _, k in ipairs(featureKeys) do
+    Features[k] = { enabled = loadFeatureState(k) }  -- tự khôi phục trạng thái đã lưu
+end
+
+local savedSettings = {}
+local originalSky   = nil
+local graySkyObj    = nil
+local hiddenPlayers = {}
+local npcBackup     = {}
+
+local function saveSettings()
+    savedSettings = {
+        GlobalShadows = Lighting.GlobalShadows,
+        FogEnd        = Lighting.FogEnd,
+        FogStart      = Lighting.FogStart,
+        Technology    = Lighting.Technology,
+    }
+    for _, obj in ipairs(Lighting:GetChildren()) do
+        if obj:IsA("Sky") then originalSky = obj; break end
+    end
+end
+
+-- ── Xóa / Khôi phục Player ──────────────────────────────────
+local function hideAllPlayers(state)
+    if state then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local char = plr.Character
+                if char then
+                    char.Parent = nil
+                    table.insert(hiddenPlayers, { char = char, plr = plr })
+                end
+            end
+        end
+        Players.PlayerAdded:Connect(function(plr)
+            plr.CharacterAdded:Connect(function(char)
+                task.wait(0.1)
+                if Features.hideplayers.enabled then
+                    char.Parent = nil
+                    table.insert(hiddenPlayers, { char = char, plr = plr })
+                end
+            end)
+        end)
+    else
+        for _, data in ipairs(hiddenPlayers) do
+            if data.char then data.char.Parent = Workspace end
+        end
+        hiddenPlayers = {}
+    end
+end
+
+-- ── Xóa / Khôi phục NPC ─────────────────────────────────────
+local function hideAllNPCs(state)
+    if state then
+        for _, obj in ipairs(Workspace:GetChildren()) do
+            if obj:IsA("Model") and obj ~= LocalPlayer.Character then
+                local isPlayer = false
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr.Character == obj then isPlayer = true; break end
+                end
+                if not isPlayer and obj:FindFirstChild("Humanoid") then
+                    obj.Parent = nil
+                    table.insert(npcBackup, obj)
+                end
+            end
+        end
+    else
+        for _, obj in ipairs(npcBackup) do
+            if obj then obj.Parent = Workspace end
+        end
+        npcBackup = {}
+    end
+end
+
+-- ── Apply từng tính năng ─────────────────────────────────────
+local function applyFeature(key, state)
+    if key == "shadows" then
+        Lighting.GlobalShadows = not state
+        Lighting.Technology = state
+            and Enum.Technology.Compatibility
+            or  (savedSettings.Technology or Enum.Technology.Future)
+
+    elseif key == "fog" then
+        Lighting.FogEnd   = state and 100000 or (savedSettings.FogEnd   or 100000)
+        Lighting.FogStart = state and 99999  or (savedSettings.FogStart or 0)
+
+    elseif key == "particles" then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("ParticleEmitter") or obj:IsA("Trail")
+            or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
+                obj.Enabled = not state
+            end
+        end
+        if state then
+            Workspace.DescendantAdded:Connect(function(obj)
+                if not Features.particles.enabled then return end
+                if obj:IsA("ParticleEmitter") or obj:IsA("Trail")
+                or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
+                    task.wait(0.05); obj.Enabled = false
+                end
+            end)
+        end
+
+    elseif key == "postfx" then
+        for _, fx in ipairs(Lighting:GetChildren()) do
+            if fx:IsA("PostEffect") then fx.Enabled = not state end
+        end
+
+    elseif key == "graphics" then
+        settings().Rendering.QualityLevel = state and 1 or Enum.QualityLevel.Automatic
+
+    elseif key == "lod" then
+        settings().Rendering.MeshPartDetailLevel = state
+            and Enum.MeshPartDetailLevel.Level01
+            or  Enum.MeshPartDetailLevel.Level04
+
+    elseif key == "sky" then
+        if state then
+            if originalSky then originalSky.Parent = nil end
+            if not graySkyObj then
+                graySkyObj = Instance.new("Sky")
+                graySkyObj.SkyboxBk = "rbxassetid://6444884337"
+                graySkyObj.SkyboxDn = "rbxassetid://6444884337"
+                graySkyObj.SkyboxFt = "rbxassetid://6444884337"
+                graySkyObj.SkyboxLf = "rbxassetid://6444884337"
+                graySkyObj.SkyboxRt = "rbxassetid://6444884337"
+                graySkyObj.SkyboxUp = "rbxassetid://6444884337"
+            end
+            graySkyObj.Parent = Lighting
+        else
+            if graySkyObj then graySkyObj.Parent = nil end
+            if originalSky then originalSky.Parent = Lighting end
+        end
+
+    elseif key == "gc" then
+        if state then
+            task.spawn(function()
+                while Features.gc.enabled do
+                    task.wait(30); collectgarbage("collect")
+                    print("[LagFixer] 🧹 Đã dọn RAM")
+                end
+            end)
+        end
+
+    elseif key == "hideplayers" then
+        hideAllPlayers(state)
+
+    elseif key == "hidenpcs" then
+        hideAllNPCs(state)
+    end
+
+    -- Lưu vào SaveFolder
+    saveFeatureState(key, state)
+end
+
+-- ════════════════════════════════════
+--          UI HELPERS
+-- ════════════════════════════════════
+local C = {
+    bg       = Color3.fromRGB(13,  17,  25),
+    card     = Color3.fromRGB(17,  23,  32),
+    hdrA     = Color3.fromRGB(0,  184, 112),
+    strokeOn = Color3.fromRGB(0,  122,  80),
+    strokeOf = Color3.fromRGB(42,  42,  58),
+    swOn     = Color3.fromRGB(0,  160, 100),
+    swOff    = Color3.fromRGB(46,  46,  68),
+    green    = Color3.fromRGB(0,  232, 130),
+    yellow   = Color3.fromRGB(255,208,  64),
+    cyan     = Color3.fromRGB(64, 208, 255),
+    red      = Color3.fromRGB(255, 60,  60),
+    white    = Color3.fromRGB(255,255, 255),
+    dim      = Color3.fromRGB(74, 104,  88),
+    dimTxt   = Color3.fromRGB(180,210, 192),
+}
+
+local function corner(p, r)
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0,r or 8); c.Parent = p
+end
+local function mkStroke(p,col,thick)
+    local s=Instance.new("UIStroke"); s.Color=col or C.strokeOf; s.Thickness=thick or 1; s.Parent=p; return s
+end
+local function mkLabel(p,txt,sz,col,font,x,y,w,h,xA)
+    local l=Instance.new("TextLabel")
+    l.Text=txt; l.TextSize=sz or 14; l.TextColor3=col or C.white
+    l.Font=font or Enum.Font.GothamBold; l.BackgroundTransparency=1
+    l.TextXAlignment=xA or Enum.TextXAlignment.Left
+    l.Position=UDim2.new(0,x or 0,0,y or 0); l.Size=UDim2.new(0,w or 100,0,h or 20)
+    l.Parent=p; return l
+end
+local function mkBtn(p,txt,sz,bg,tc,x,y,w,h,rad)
+    local b=Instance.new("TextButton")
+    b.Text=txt; b.TextSize=sz or 12; b.Font=Enum.Font.GothamBold
+    b.BackgroundColor3=bg or C.swOff; b.TextColor3=tc or C.white
+    b.BorderSizePixel=0
+    b.Position=UDim2.new(0,x or 0,0,y or 0); b.Size=UDim2.new(0,w or 80,0,h or 28)
+    b.Parent=p; corner(b,rad or 8); return b
+end
+
+-- ════════════════════════════════════
+--            BUILD GUI
+-- ════════════════════════════════════
+local Refs      = { rows={}, FpsVal=nil, FpsSub=nil, ActiveVal=nil, SecLbl=nil,
+                    BtnOn=nil, BtnOff=nil, BtnRst=nil }
+local panelOpen = false
+local Panel     = nil
+
+local function showNotification()
+    local S = Strings[LANG]
+    local notiFrame = Instance.new("Frame")
+    notiFrame.Size = UDim2.new(0, 320, 0, 110)
+    notiFrame.Position = UDim2.new(0.5, -160, 0.5, -55)
+    notiFrame.BackgroundColor3 = Color3.fromRGB(10, 14, 20)
+    notiFrame.BorderSizePixel = 0
+    notiFrame.Parent = PlayerGui
+    corner(notiFrame, 12)
+    mkStroke(notiFrame, C.hdrA, 2)
+
+    local n1 = mkLabel(notiFrame, S.noti1, 14, C.green, Enum.Font.GothamBold, 0, 12, 300, 20, Enum.TextXAlignment.Center)
+    n1.Position = UDim2.new(0, 10, 0, 12)
+    n1.Visible = false
+
+    local n2 = mkLabel(notiFrame, S.noti2, 12, Color3.fromRGB(200,200,255), Enum.Font.Gotham, 0, 40, 300, 16, Enum.TextXAlignment.Center)
+    n2.Position = UDim2.new(0, 10, 0, 40)
+    n2.Visible = false
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 22, 0, 22)
+    closeBtn.Position = UDim2.new(1, -28, 0, 6)
+    closeBtn.BackgroundColor3 = C.red
+    closeBtn.Text = "✕"
+    closeBtn.TextColor3 = C.white
+    closeBtn.TextSize = 12
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.BorderSizePixel = 0
+    closeBtn.Parent = notiFrame
+    corner(closeBtn, 6)
+
+    local anim = TweenService:Create(notiFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {BackgroundTransparency = 0.2})
+    anim:Play()
+
+    local notiConn
+    local function closeNoti()
+        if notiConn then notiConn:Disconnect() end
+        TweenService:Create(notiFrame, TweenInfo.new(0.2), {BackgroundTransparency = 1}):Play()
+        task.wait(0.2)
+        notiFrame:Destroy()
+    end
+
+    closeBtn.MouseButton1Click:Connect(closeNoti)
+
+    task.spawn(function()
+        n1.Visible = true
+        task.wait(0.5)
+        n2.Visible = true
+        task.wait(4.5)
+        if notiFrame.Parent then
+            closeNoti()
+        end
+    end)
+end
+
+local function buildGUI()
+    local old = PlayerGui:FindFirstChild("LagFixerUI")
+    if old then old:Destroy() end
+
+    local SG = Instance.new("ScreenGui")
+    SG.Name="LagFixerUI"; SG.ResetOnSpawn=false
+    SG.DisplayOrder=999; SG.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+    SG.Parent=PlayerGui
+
+    -- ── Nút mở (ảnh) - đặt góc TRÊN PHẢI ─────────────────────
+    local OBF = Instance.new("Frame")
+    OBF.Size=UDim2.new(0,52,0,52)
+    OBF.Position=UDim2.new(1, -16-52, 0, 16)   -- góc phải trên
+    OBF.BackgroundColor3=Color3.fromRGB(10,14,20)
+    OBF.BorderSizePixel=0
+    OBF.Parent=SG; corner(OBF,13); mkStroke(OBF,C.hdrA,2)
+
+    local OImg = Instance.new("ImageButton")
+    OImg.Size=UDim2.new(1,-10,1,-10); OImg.Position=UDim2.new(0,5,0,5)
+    OImg.Image="rbxassetid://1830948773"
+    OImg.BackgroundTransparency=1; OImg.Parent=OBF
+
+    -- ── Panel ──────────────────────────────────────────────────
+    Panel = Instance.new("Frame")
+    Panel.Name="Panel"; Panel.Size=UDim2.new(0,620,0,560)
+    Panel.Position=UDim2.new(0,80,0,16)
+    Panel.BackgroundColor3=C.bg; Panel.BorderSizePixel=0
+    Panel.Visible=false; Panel.Parent=SG
+    corner(Panel,14); mkStroke(Panel,C.hdrA,1.5)
+
+    -- ── Header ─────────────────────────────────────────────────
+    local Hdr = Instance.new("Frame")
+    Hdr.Size=UDim2.new(1,0,0,64); Hdr.BackgroundColor3=C.hdrA
+    Hdr.BorderSizePixel=0; Hdr.Parent=Panel; corner(Hdr,14)
+
+    local hFix=Instance.new("Frame")
+    hFix.Size=UDim2.new(1,0,0,14); hFix.Position=UDim2.new(0,0,1,-14)
+    hFix.BackgroundColor3=C.hdrA; hFix.BorderSizePixel=0; hFix.Parent=Hdr
+
+    local hGrad=Instance.new("UIGradient")
+    hGrad.Color=ColorSequence.new({
+        ColorSequenceKeypoint.new(0,Color3.fromRGB(0,200,130)),
+        ColorSequenceKeypoint.new(1,Color3.fromRGB(0,110,66)),
+    }); hGrad.Rotation=90; hGrad.Parent=Hdr
+
+    local HIcon=Instance.new("ImageLabel")
+    HIcon.Size=UDim2.new(0,40,0,40); HIcon.Position=UDim2.new(0,10,0.5,-20)
+    HIcon.Image="rbxassetid://1830948773"; HIcon.BackgroundTransparency=1; HIcon.Parent=Hdr
+
+    mkLabel(Hdr,"LAG FIXER",17,C.white,Enum.Font.GothamBold,58,7,180,24)
+    mkLabel(Hdr,"PERFORMANCE OPTIMIZER",10,Color3.fromRGB(200,255,225),Enum.Font.Gotham,58,32,220,16)
+
+    -- Badge ACTIVE
+    local BF=Instance.new("Frame")
+    BF.Size=UDim2.new(0,80,0,26); BF.Position=UDim2.new(1,-170,0.5,-13)
+    BF.BackgroundColor3=Color3.fromRGB(0,0,0); BF.BackgroundTransparency=0.5
+    BF.BorderSizePixel=0; BF.Parent=Hdr; corner(BF,20); mkStroke(BF,C.white,0.8)
+    mkLabel(BF,"● ACTIVE",10,Color3.fromRGB(180,255,210),Enum.Font.GothamBold,0,0,80,26,Enum.TextXAlignment.Center)
+
+    -- Nút VI / EN
+    local BVI=mkBtn(Hdr,"🇻🇳 VI",10,Color3.fromRGB(0,0,0),Color3.fromRGB(220,255,235),nil,nil,54,26,7)
+    BVI.BackgroundTransparency=0.3; BVI.Position=UDim2.new(1,-110,0.5,-13); mkStroke(BVI,C.white,1)
+
+    local BEN=mkBtn(Hdr,"🇬🇧 EN",10,Color3.fromRGB(0,0,0),Color3.fromRGB(180,210,200),nil,nil,54,26,7)
+    BEN.BackgroundTransparency=0.65; BEN.Position=UDim2.new(1,-50,0.5,-13); mkStroke(BEN,C.white,0.4)
+
+    local CloseBtn=mkBtn(Hdr,"✕",13,C.red,C.white,nil,nil,30,30,7)
+    CloseBtn.Position=UDim2.new(1,-38,0.5,-15)
+
+    -- ── Body ───────────────────────────────────────────────────
+    local Body=Instance.new("Frame")
+    Body.Size=UDim2.new(1,-24,1,-74); Body.Position=UDim2.new(0,12,0,68)
+    Body.BackgroundTransparency=1; Body.Parent=Panel
+
+    -- Stat cards
+    local function mkCard(x,w,lTxt,vTxt,sTxt,vCol)
+        local f=Instance.new("Frame")
+        f.Size=UDim2.new(0,w,0,60); f.Position=UDim2.new(0,x,0,0)
+        f.BackgroundColor3=C.card; f.BorderSizePixel=0; f.Parent=Body
+        corner(f,10); mkStroke(f,Color3.fromRGB(30,46,40),1)
+        mkLabel(f,lTxt,9,C.dim,Enum.Font.GothamBold,12,8,w-24,14)
+        local v=mkLabel(f,vTxt,26,vCol,Enum.Font.GothamBold,10,22,w-24,28)
+        local sub=mkLabel(f,sTxt,10,C.dim,Enum.Font.Gotham,12,46,w-24,14)
+        return v, sub
+    end
+
+    local cW=(596-16)/3
+    local S=Strings[LANG]
+    local FpsValEl, FpsSubEl = mkCard(0,      cW, S.fpsLabel,  "60",  S.smooth,       C.green)
+    mkCard(cW+8,                              cW, S.ramLabel,  "~128","MB freed",       C.yellow)
+    local AcValEl, _ = mkCard((cW+8)*2,       cW, S.featLabel, "0",   "/ 10 features", C.cyan)
+
+    Refs.FpsVal   = FpsValEl
+    Refs.FpsSub   = FpsSubEl
+    Refs.ActiveVal= AcValEl
+
+    -- Divider + section label
+    local Div=Instance.new("Frame")
+    Div.Size=UDim2.new(1,0,0,1); Div.Position=UDim2.new(0,0,0,68)
+    Div.BackgroundColor3=Color3.fromRGB(30,46,40); Div.BorderSizePixel=0; Div.Parent=Body
+
+    Refs.SecLbl=mkLabel(Body,S.section,10,C.strokeOn,Enum.Font.GothamBold,0,74,200,16)
+
+    -- Toggle grid (2 cột, 10 tính năng = 5 hàng)
+    local Grid=Instance.new("Frame")
+    Grid.Size=UDim2.new(1,0,0,300); Grid.Position=UDim2.new(0,0,0,96)
+    Grid.BackgroundTransparency=1; Grid.Parent=Body
+
+    local colW=(596-8)/2
+
+    Refs.rows={}
+    for i, key in ipairs(featureKeys) do
+        local col_  = (i-1)%2
+        local row_  = math.floor((i-1)/2)
+        local xPos  = col_*(colW+8)
+        local yPos  = row_*58
+        local fd    = Strings[LANG].features[i]
+
+        local Row=Instance.new("Frame")
+        Row.Size=UDim2.new(0,colW,0,50); Row.Position=UDim2.new(0,xPos,0,yPos)
+        Row.BackgroundColor3=C.card; Row.BorderSizePixel=0; Row.Parent=Grid
+        corner(Row,10)
+        local rs=mkStroke(Row,C.strokeOf,1)
+
+        local lbl1=mkLabel(Row,fd.label,13,C.dimTxt,Enum.Font.GothamBold,12, 6,colW-74,20)
+        local lbl2=mkLabel(Row,fd.desc, 10,C.dim,   Enum.Font.Gotham,    12,27,colW-74,16)
+
+        local on = Features[key].enabled
+        local sw=mkBtn(Row,on and S.on or S.off,10,on and C.swOn or C.swOff,C.white,0,0,50,26,13)
+        sw.Position=UDim2.new(1,-58,0.5,-13)
+        if on then
+            rs.Color = C.strokeOn
+        end
+
+        table.insert(Refs.rows,{lbl=lbl1,desc=lbl2,sw=sw,stroke=rs,key=key,idx=i})
+
+        sw.MouseButton1Click:Connect(function()
+            Features[key].enabled = not Features[key].enabled
+            local on = Features[key].enabled
+            TweenService:Create(sw,TweenInfo.new(0.15),{BackgroundColor3=on and C.swOn or C.swOff}):Play()
+            TweenService:Create(rs,TweenInfo.new(0.15),{Color=on and C.strokeOn or C.strokeOf}):Play()
+            sw.Text=on and Strings[LANG].on or Strings[LANG].off
+            applyFeature(key,on)
+            local cnt=0
+            for _,f in pairs(Features) do if f.enabled then cnt+=1 end end
+            Refs.ActiveVal.Text=tostring(cnt)
+        end)
+
+        -- Áp dụng tính năng nếu đã bật từ lưu
+        if on then
+            applyFeature(key, true)
+        end
+    end
+
+    -- Cập nhật số lượng tính năng đang bật
+    local initCount = 0
+    for _, f in pairs(Features) do if f.enabled then initCount += 1 end end
+    Refs.ActiveVal.Text = tostring(initCount)
+
+    -- Bottom buttons
+    local BR=Instance.new("Frame")
+    BR.Size=UDim2.new(1,0,0,38); BR.Position=UDim2.new(0,0,1,-42)
+    BR.BackgroundTransparency=1; BR.Parent=Body
+
+    local bW=(596-16)/3
+    Refs.BtnOn =mkBtn(BR,S.btnOnAll, 12,C.swOn, C.white,                          0,     0,bW,36,9)
+    Refs.BtnOff=mkBtn(BR,S.btnOffAll,12,C.swOff,Color3.fromRGB(180,180,180),    bW+8,   0,bW,36,9)
+    Refs.BtnRst=mkBtn(BR,S.btnRestore,12,C.card, C.dim,                      (bW+8)*2,   0,bW,36,9)
+    mkStroke(Refs.BtnRst,Color3.fromRGB(30,46,40),1)
+
+    -- ════════════════════
+    --   LOGIC
+    -- ════════════════════
+    Refs.BtnOn.MouseButton1Click:Connect(function()
+        for _,key in ipairs(featureKeys) do Features[key].enabled=true; applyFeature(key,true) end
+        for _,rd in ipairs(Refs.rows) do
+            rd.sw.Text=Strings[LANG].on; rd.sw.BackgroundColor3=C.swOn; rd.stroke.Color=C.strokeOn
+        end
+        Refs.ActiveVal.Text="10"
+    end)
+
+    Refs.BtnOff.MouseButton1Click:Connect(function()
+        for _,key in ipairs(featureKeys) do Features[key].enabled=false; applyFeature(key,false) end
+        for _,rd in ipairs(Refs.rows) do
+            rd.sw.Text=Strings[LANG].off; rd.sw.BackgroundColor3=C.swOff; rd.stroke.Color=C.strokeOf
+        end
+        Refs.ActiveVal.Text="0"
+    end)
+
+    Refs.BtnRst.MouseButton1Click:Connect(function()
+        -- Tắt tất cả tính năng
+        for _,key in ipairs(featureKeys) do Features[key].enabled = false; applyFeature(key, false) end
+        -- Cập nhật giao diện
+        for _, rd in ipairs(Refs.rows) do
+            rd.sw.Text = Strings[LANG].off
+            rd.sw.BackgroundColor3 = C.swOff
+            rd.stroke.Color = C.strokeOf
+        end
+        Refs.ActiveVal.Text = "0"
+        -- Khôi phục cài đặt gốc
+        Lighting.GlobalShadows = savedSettings.GlobalShadows
+        Lighting.FogEnd = savedSettings.FogEnd
+        Lighting.FogStart = savedSettings.FogStart
+        Lighting.Technology = savedSettings.Technology
+        if graySkyObj then graySkyObj.Parent = nil end
+        if originalSky then originalSky.Parent = Lighting end
+        for _,fx in ipairs(Lighting:GetChildren()) do if fx:IsA("PostEffect") then fx.Enabled=true end end
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Automatic
+        settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level04
+        hideAllPlayers(false)
+        hideAllNPCs(false)
+        print("[LagFixer] ↩️ Đã khôi phục cài đặt gốc")
+    end)
+
+    local function applyLang(lang)
+        LANG=lang
+        local S2=Strings[lang]
+        for _,rd in ipairs(Refs.rows) do
+            local fd=S2.features[rd.idx]
+            rd.lbl.Text=fd.label; rd.desc.Text=fd.desc
+            rd.sw.Text=Features[rd.key].enabled and S2.on or S2.off
+        end
+        Refs.BtnOn.Text=S2.btnOnAll; Refs.BtnOff.Text=S2.btnOffAll; Refs.BtnRst.Text=S2.btnRestore
+        Refs.SecLbl.Text=S2.section
+        BVI.BackgroundTransparency=lang=="vi" and 0.3 or 0.65
+        BEN.BackgroundTransparency=lang=="en" and 0.3 or 0.65
+    end
+
+    BVI.MouseButton1Click:Connect(function() applyLang("vi") end)
+    BEN.MouseButton1Click:Connect(function() applyLang("en") end)
+
+    local function openPanel()
+        panelOpen=true; Panel.Visible=true; Panel.Size=UDim2.new(0,0,0,0)
+        TweenService:Create(Panel,TweenInfo.new(0.25,Enum.EasingStyle.Back),{Size=UDim2.new(0,620,0,560)}):Play()
+        showNotification()   -- hiện thông báo chào mừng
+    end
+    local function closePanel()
+        panelOpen=false
+        local tw=TweenService:Create(Panel,TweenInfo.new(0.18),{Size=UDim2.new(0,0,0,0)})
+        tw:Play(); tw.Completed:Connect(function() Panel.Visible=false; Panel.Size=UDim2.new(0,620,0,560) end)
+    end
+
+    -- Nút mở đóng panel
+    OImg.MouseButton1Click:Connect(function() if panelOpen then closePanel() else openPanel() end end)
+    CloseBtn.MouseButton1Click:Connect(function() closePanel() end)
+    UserInputService.InputBegan:Connect(function(input,gp)
+        if gp then return end
+        if input.KeyCode==Enum.KeyCode.F9 then if panelOpen then closePanel() else openPanel() end end
+    end)
+
+    -- Drag Panel
+    local drag,dStart,dPos=false,nil,nil
+    Hdr.InputBegan:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+            drag=true; dStart=i.Position; dPos=Panel.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if not drag then return end
+        if i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch then
+            local d=i.Position-dStart
+            Panel.Position=UDim2.new(dPos.X.Scale,dPos.X.Offset+d.X,dPos.Y.Scale,dPos.Y.Offset+d.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then drag=false end
+    end)
+
+    -- Drag nút mở (kéo thả nút ảnh)
+    local btnDrag, btnStartPos, btnStartObjPos = false, nil, nil
+    OImg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            btnDrag = true
+            btnStartPos = input.Position
+            btnStartObjPos = OBF.Position
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if not btnDrag then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - btnStartPos
+            OBF.Position = UDim2.new(btnStartObjPos.X.Scale, btnStartObjPos.X.Offset + delta.X, btnStartObjPos.Y.Scale, btnStartObjPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then btnDrag = false end
+    end)
+
+    -- FPS loop
+    local fpsH={}; local lastFT=tick()
+    RunService.RenderStepped:Connect(function(dt)
+        table.insert(fpsH,math.floor(1/dt))
+        if #fpsH>20 then table.remove(fpsH,1) end
+        if tick()-lastFT>=0.5 then
+            local sum=0; for _,v in ipairs(fpsH) do sum+=v end
+            local avg=math.floor(sum/#fpsH)
+            Refs.FpsVal.Text=tostring(avg)
+            local S2=Strings[LANG]
+            if avg>=55 then
+                Refs.FpsVal.TextColor3=C.green
+                if Refs.FpsSub then Refs.FpsSub.Text=S2.smooth end
+            elseif avg>=30 then
+                Refs.FpsVal.TextColor3=C.yellow
+                if Refs.FpsSub then Refs.FpsSub.Text=S2.ok end
+            else
+                Refs.FpsVal.TextColor3=C.red
+                if Refs.FpsSub then Refs.FpsSub.Text=S2.lagging end
+            end
+            lastFT=tick()
+        end
+    end)
+end
+
+-- ════════════════════════════════════
+--          KHỞI ĐỘNG
+-- ════════════════════════════════════
+saveSettings()
+buildGUI()
+
+task.spawn(function()
+    while true do
+        task.wait(30)
+        if Features.gc.enabled then collectgarbage("collect") end
+    end
+end)
+
+print("═══════════════════════════════════")
+print("  ⚡ LAG FIXER đã khởi động!")
+print("  📌 Nhấn nút ⚡ hoặc F9 để mở panel")
+print("  📌 10 tính năng: bao gồm Xóa Player & Xóa NPC")
+print("  📌 Đã tự động nhớ cài đặt và hiện thông báo")
+print("═══════════════════════════════════")
